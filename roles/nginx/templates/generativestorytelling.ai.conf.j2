@@ -1,0 +1,101 @@
+# Managed by Ansible
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    root /var/www/;
+    index index.html index.htm index.nginx-debian.html;
+
+    server_name generativestorytelling.ai www.generativestorytelling.ai;
+
+    include snippets/deny-dotfiles.conf;
+
+    # Block direct static access to backend apps and non-public dirs under /var/www/
+    location ~ ^/(api\.generativestorytelling\.ai|blog-webhook|timer|TownSimulator|getemberai|html|www\.generativestorytelling\.ai)(/|$) {
+        deny all;
+        return 404;
+    }
+
+    location = /transhuman-incremental {
+        return 301 /transhuman-incremental/;
+    }
+
+    location ~ ^/transhuman-incremental/.*\.mjs$ {
+        types { application/javascript mjs; }
+        default_type application/javascript;
+    }
+
+    location = /drama {
+        return 301 /drama/;
+    }
+
+    location /assets/ {
+        alias /var/www/www.generativestorytelling.ai/html/assets/;
+    }
+
+    location /drama/ {
+        alias /var/www/www.generativestorytelling.ai/html/;
+        try_files $uri $uri/ /drama/index.html;
+    }
+
+    location /blog/ {
+        alias /var/www/blog/public/;
+        try_files $uri $uri/ /blog/index.html;
+
+        if ($request_uri ~* \.(ttf|ttc|otf|eot|woff|woff2|font.css)$) {
+            add_header Access-Control-Allow-Origin "https://generativestorytelling.ai";
+            add_header Access-Control-Allow-Methods "GET, OPTIONS";
+            add_header Access-Control-Allow-Headers "Content-Type";
+        }
+    }
+
+    location /escaperoom {
+        rewrite ^/escaperoom/(.*) /$1 break;
+        proxy_pass http://127.0.0.1:3005;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /tinyllmtown {
+        rewrite ^/tinyllmtown/(.*) /$1 break;
+        proxy_pass http://127.0.0.1:3006;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /adhdhelper {
+        rewrite ^/adhdhelper/(.*) /$1 break;
+        proxy_pass http://127.0.0.1:7850;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /goaccess/ {
+        alias /var/www/html/goaccess/;
+    }
+
+    listen [::]:443 ssl ipv6only=on;
+    listen 443 ssl;
+    ssl_certificate /etc/letsencrypt/live/generativestorytelling.ai/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/generativestorytelling.ai/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name generativestorytelling.ai www.generativestorytelling.ai;
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}

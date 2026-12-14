@@ -1,0 +1,45 @@
+---
+deploy_user: deploy
+node_major_version: "24"
+redis_data_dir: /etc/redis/data
+
+# UFW firewall rules (replaces stale port 7890 rule)
+ufw_allowed_ports:
+  - { port: "22", proto: "tcp", comment: "SSH" }
+  - { port: "80", proto: "tcp", comment: "HTTP" }
+  - { port: "443", proto: "tcp", comment: "HTTPS" }
+  - { port: "5222", proto: "tcp", comment: "XMPP c2s" }
+  - { port: "5223", proto: "tcp", comment: "XMPP direct TLS (XEP-0368)" }
+  - { port: "5269", proto: "tcp", comment: "XMPP s2s federation" }
+
+# Native systemd-managed Node.js apps (replaces PM2)
+node_apps:
+  - name: storytelling-backend
+    working_dir: /var/www/api.generativestorytelling.ai
+    exec_start: /usr/bin/node /var/www/api.generativestorytelling.ai/dist/app.js
+    port: 3000
+    env_key: storytelling_backend
+
+  - name: timer
+    working_dir: /var/www/timer/AgentTimer
+    exec_start: /usr/bin/node /var/www/timer/AgentTimer/index.js
+    port: 3003
+    env_key: timer
+
+  - name: escaperoom
+    working_dir: /var/www/escaperoom
+    exec_start: /usr/bin/node /var/www/escaperoom/src/index.js
+    port: 3005
+    env_key: escaperoom
+
+  - name: tinyllmtown
+    working_dir: /var/www/tinyllmtown
+    exec_start: /usr/bin/node /var/www/tinyllmtown/src/index.js
+    port: 3006
+    env_key: tinyllmtown
+
+  - name: adhdhelper
+    working_dir: /var/www/adhdhelper
+    exec_start: /usr/bin/node /var/www/adhdhelper/dist/server.js
+    port: 7850
+    env_key: adhdhelper

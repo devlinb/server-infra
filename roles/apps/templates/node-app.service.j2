@@ -1,0 +1,28 @@
+# Managed by Ansible
+[Unit]
+Description={{ item.name }} Node.js service
+After=network.target redis-stack-server.service
+
+[Service]
+Type=simple
+User={{ deploy_user }}
+Group={{ deploy_user }}
+WorkingDirectory={{ item.working_dir }}
+EnvironmentFile=/etc/apps/{{ item.name }}.env
+Environment=NODE_ENV=production
+ExecStart={{ item.exec_start }}
+Restart=on-failure
+RestartSec=5
+
+# Basic systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier={{ item.name }}
+
+[Install]
+WantedBy=multi-user.target

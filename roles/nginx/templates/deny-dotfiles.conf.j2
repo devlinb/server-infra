@@ -1,0 +1,7 @@
+# Managed by Ansible
+# Block access to hidden files and directories (e.g. .git, .env, .claude)
+# while preserving Let's Encrypt /.well-known/ challenges.
+location ~ /\.(?!well-known) {
+    deny all;
+    return 404;
+}

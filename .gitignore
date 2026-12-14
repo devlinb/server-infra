@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+*.retry
+*.agekey
+keys.txt
+*.decrypted.*
+.DS_Store

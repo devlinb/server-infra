@@ -1,0 +1,112 @@
+-- Managed by Ansible (roles/prosody/templates/prosody.cfg.lua.j2)
+
+admins = { "admin@generativestorytelling.ai" }
+network_backend = "event"
+plugin_paths = { "/usr/lib/prosody/modules" }
+
+modules_enabled = {
+        "roster";
+        "saslauth";
+        "tls";
+        "dialback";
+        "disco";
+        "private";
+        "vcard4";
+        "vcard_legacy";
+        "version";
+        "uptime";
+        "time";
+        "ping";
+        "register";
+        "blocklist";
+        "pep";
+        "carbons";
+        "mam";
+        "smacks";
+        "csi_simple";
+        "bookmarks";
+        "http";
+        "bosh";
+        "websocket";
+        "limits";
+        "watchregistrations";
+        "invites";
+        "invites_adhoc";
+        "invites_register";
+        "invites_page";
+        "cloud_notify";
+        "admin_adhoc";
+        "admin_shell";
+        "lastactivity";
+};
+
+modules_disabled = {};
+
+allow_registration = false
+authentication = "internal_hashed"
+storage = "internal"
+archive_expires_after = "1y"
+default_archive_policy = true
+max_archive_query_results = 250
+
+http_interfaces = { "127.0.0.1", "::1" }
+https_interfaces = {}
+http_ports  = { 5280 }
+https_ports = {}
+
+ssl = {
+        protocol = "tlsv1_2+";
+        ciphers = "HIGH+kEECDH:HIGH+kEDH:HIGH:!PSK:!SRP:!3DES:!aNULL";
+}
+
+c2s_ports            = { 5222 }
+c2s_direct_tls_ports = { 5223 }
+c2s_direct_tls_ssl   = { protocol = "tlsv1_2+" }
+s2s_ports            = { 5269 }
+
+c2s_require_encryption = true
+s2s_require_encryption = true
+s2s_secure_auth = false
+
+limits = {
+        c2s   = { rate = "10kb/s"; };
+        s2sin = { rate = "30kb/s"; };
+}
+
+log = {
+        info  = "/var/log/prosody/prosody.log";
+        error = "/var/log/prosody/prosody.err";
+        warn  = "*syslog";
+}
+
+pidfile = "/run/prosody/prosody.pid"
+prosody_user  = "prosody"
+prosody_group = "prosody"
+certificates = "certs"
+
+VirtualHost "generativestorytelling.ai"
+        name = "Generative Storytelling"
+        allow_registration = false
+        invites_registration_only = true
+        http_host = "generativestorytelling.ai"
+        http_external_url = "https://generativestorytelling.ai/"
+        invites_page = "https://generativestorytelling.ai/invite/{invite.token}"
+        invites_page_external = true
+
+Component "conference.generativestorytelling.ai" "muc"
+        name = "Group Chats"
+        modules_enabled = {
+                "muc_mam";
+                "vcard_muc";
+        }
+        restrict_room_creation = "local"
+        muc_log_by_default     = true
+        muc_log_expires_after  = "1y"
+
+Component "share.generativestorytelling.ai" "http_file_share"
+        http_host = "share.generativestorytelling.ai"
+        http_external_url = "https://share.generativestorytelling.ai/"
+        http_file_share_size_limit    = 100 * 1024 * 1024
+        http_file_share_daily_quota   = 500 * 1024 * 1024
+        http_file_share_expires_after = 60 * 86400
+        http_file_share_access = { "generativestorytelling.ai" }

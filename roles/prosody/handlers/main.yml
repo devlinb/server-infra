@@ -1,0 +1,5 @@
+---
+- name: Reload prosody
+  ansible.builtin.systemd:
+    name: prosody
+    state: reloaded

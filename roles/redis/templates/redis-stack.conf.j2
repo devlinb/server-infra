@@ -1,0 +1,26 @@
+# Managed by Ansible
+# Network lockdown: localhost-only (unreachable externally; UFW also blocks 6379)
+bind 127.0.0.1 ::1
+protected-mode yes
+port 6379
+dir {{ redis_data_dir }}
+appendonly yes
+appendfilename "appendonly.aof"
+dbfilename dump.rdb
+
+# Disable dangerous administrative/destructive commands for clients via Redis 7 ACLs
+# (safe with RediSearch_Init, which calls CONFIG internally during module load)
+user default on nopass ~* &* +@all -flushall -flushdb -debug -config -module
+
+# Optional password auth: once escaperoom & tinyllmtown read REDIS_URL from env,
+# add `redis_password` to secrets/apps.sops.yml and set `requirepass` here.
+{% if redis_password is defined %}
+requirepass {{ redis_password }}
+{% endif %}
+
+# Redis Stack modules
+loadmodule /opt/redis-stack/lib/rediscompat.so
+loadmodule /opt/redis-stack/lib/redisearch.so
+loadmodule /opt/redis-stack/lib/redistimeseries.so
+loadmodule /opt/redis-stack/lib/rejson.so
+loadmodule /opt/redis-stack/lib/redisbloom.so

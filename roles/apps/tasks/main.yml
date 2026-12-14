@@ -1,0 +1,50 @@
+---
+- name: Decrypt SOPS-encrypted app secrets on control node
+  community.sops.load_vars:
+    file: "{{ playbook_dir }}/secrets/apps.sops.yml"
+    name: app_secrets
+  no_log: true
+
+- name: Ensure /etc/apps directory exists (root-only, outside webroot)
+  ansible.builtin.file:
+    path: /etc/apps
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Render per-app environment files from SOPS secrets
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: "/etc/apps/{{ item.name }}.env"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ node_apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart managed apps
+
+- name: Install native systemd unit for each Node.js app
+  ansible.builtin.template:
+    src: node-app.service.j2
+    dest: "/etc/systemd/system/{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ node_apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Ensure managed Node.js systemd services are enabled and started
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ node_apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"

@@ -1,0 +1,60 @@
+---
+# One-time cutover playbook to migrate off legacy PM2, Docker Redis, and snapd
+# onto native systemd units + native apt redis-stack-server.
+#
+# Run AFTER `ansible-playbook site.yml --check --diff` looks clean:
+#   1. ansible-playbook migrate-from-legacy.yml
+#   2. ansible-playbook site.yml
+- name: Cut over from PM2, Docker Redis, and snapd to native stack
+  hosts: prod
+  become: true
+  tasks:
+    - name: Stop and disable PM2 daemon
+      ansible.builtin.systemd:
+        name: pm2-root
+        state: stopped
+        enabled: false
+      failed_when: false
+
+    - name: Stop legacy Docker Redis container (flushing AOF/RDB to /etc/redis/data)
+      ansible.builtin.command: docker stop goofy_zhukovsky
+      register: docker_stop
+      changed_when: docker_stop.rc == 0
+      failed_when: false
+
+    - name: Remove legacy Docker Redis container
+      ansible.builtin.command: docker rm goofy_zhukovsky
+      register: docker_rm
+      changed_when: docker_rm.rc == 0
+      failed_when: false
+
+    - name: Ensure deploy user owns app working directories
+      ansible.builtin.file:
+        path: "{{ item.working_dir }}"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        recurse: true
+      loop: "{{ node_apps }}"
+      when: item.working_dir is defined
+
+    - name: Remove legacy unauthenticated blog-webhook directory (optional, keep commented until GitHub Actions blog deploy is live)
+      ansible.builtin.debug:
+        msg: "Remember to switch Generative-Storytelling-Blog to GitHub Actions deploy and remove /var/www/blog-webhook."
+
+    - name: Remove stale UFW port 7890 rule
+      community.general.ufw:
+        rule: allow
+        port: "7890"
+        delete: true
+      failed_when: false
+
+    - name: Remove snap packages (docker, lxd, hugo) to free ~2.4 GB disk
+      ansible.builtin.command: "snap remove --purge {{ item }}"
+      loop:
+        - docker
+        - lxd
+        - hugo
+      register: snap_rm
+      changed_when: snap_rm.rc == 0
+      failed_when: false
+      tags: [remove_snaps]

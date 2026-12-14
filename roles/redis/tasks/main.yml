@@ -1,0 +1,77 @@
+---
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /usr/share/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Redis Stack GPG key
+  ansible.builtin.get_url:
+    url: https://packages.redis.io/gpg
+    dest: /usr/share/keyrings/redis-archive-keyring.asc
+    mode: "0644"
+
+- name: Add Redis Stack apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.asc] https://packages.redis.io/deb {{ ansible_distribution_release }} main"
+    filename: redis
+    state: present
+
+- name: Install native redis-stack-server
+  ansible.builtin.apt:
+    name: redis-stack-server
+    state: present
+    update_cache: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Ensure Redis data directory exists and is owned by redis
+  ansible.builtin.file:
+    path: "{{ redis_data_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: "u=rwX,g=rX,o="
+    recurse: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Deploy redis-stack.conf (bound to 127.0.0.1, AOF enabled, commands locked down)
+  ansible.builtin.template:
+    src: redis-stack.conf.j2
+    dest: /etc/redis-stack.conf
+    owner: root
+    group: redis
+    mode: "0640"
+  ignore_errors: "{{ ansible_check_mode }}"
+  notify: Restart redis-stack-server
+
+- name: Create systemd drop-in directory for redis-stack-server
+  ansible.builtin.file:
+    path: /etc/systemd/system/redis-stack-server.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure redis-stack-server systemd override to use /etc/redis-stack.conf as redis user
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/redis-stack-server.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible
+      [Service]
+      User=redis
+      Group=redis
+      WorkingDirectory={{ redis_data_dir }}
+      ExecStart=
+      ExecStart=/opt/redis-stack/bin/redis-server /etc/redis-stack.conf
+  notify: Restart redis-stack-server
+
+- name: Ensure redis-stack-server is enabled and running
+  ansible.builtin.systemd:
+    name: redis-stack-server
+    enabled: true
+    state: started
+    daemon_reload: true
+  ignore_errors: "{{ ansible_check_mode }}"

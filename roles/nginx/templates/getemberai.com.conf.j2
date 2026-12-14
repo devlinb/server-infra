@@ -1,0 +1,39 @@
+# Managed by Ansible
+server {
+    server_name getemberai.com;
+
+    include snippets/deny-dotfiles.conf;
+
+    root /var/www/getemberai/;
+    index index.html index.htm index.nginx-debian.html;
+
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    listen 443 ssl;
+    ssl_certificate /etc/letsencrypt/live/getemberai.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/getemberai.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    server_name www.getemberai.com;
+    listen 443 ssl;
+
+    ssl_certificate /etc/letsencrypt/live/getemberai.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/getemberai.com/privkey.pem;
+
+    return 301 https://getemberai.com$request_uri;
+}
+
+server {
+    server_name getemberai.com www.getemberai.com;
+    listen 80;
+    return 301 https://getemberai.com$request_uri;
+}

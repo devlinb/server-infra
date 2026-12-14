@@ -1,0 +1,51 @@
+---
+- name: Install Nginx and Certbot
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - certbot
+      - python3-certbot-nginx
+    state: present
+
+- name: Deploy dotfile deny snippet
+  ansible.builtin.template:
+    src: deny-dotfiles.conf.j2
+    dest: /etc/nginx/snippets/deny-dotfiles.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Deploy Nginx site configurations
+  ansible.builtin.template:
+    src: "{{ item }}.conf.j2"
+    dest: "/etc/nginx/sites-available/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - generativestorytelling.ai
+    - api.generativestorytelling.ai
+    - getemberai.com
+    - share.generativestorytelling.ai
+    - tinytown.ai
+  notify: Reload nginx
+
+- name: Enable Nginx sites
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ item }}"
+    dest: "/etc/nginx/sites-enabled/{{ item }}"
+    state: link
+  loop:
+    - generativestorytelling.ai
+    - api.generativestorytelling.ai
+    - getemberai.com
+    - share.generativestorytelling.ai
+    - tinytown.ai
+  notify: Reload nginx
+
+- name: Ensure Nginx is enabled and running
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started

@@ -1,0 +1,94 @@
+---
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - gnupg
+      - ca-certificates
+      - git
+      - rsync
+      - ufw
+      - fail2ban
+      - goaccess
+      - unattended-upgrades
+      - restic
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create non-root deploy user
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+
+- name: Allow deploy user to restart managed app services without password
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/deploy-apps
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      # Managed by Ansible
+      {% for app in node_apps %}
+      {{ deploy_user }} ALL=(root) NOPASSWD: /bin/systemctl restart {{ app.name }}.service, /bin/systemctl status {{ app.name }}.service
+      {% endfor %}
+
+- name: Harden sshd_config (drop-in)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-hardening.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+      PermitRootLogin prohibit-password
+      MaxAuthTries 4
+  notify: Reload sshd
+
+- name: Configure UFW default policies
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: incoming, policy: deny }
+    - { direction: outgoing, policy: allow }
+
+- name: Configure UFW allowed ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    comment: "{{ item.comment }}"
+  loop: "{{ ufw_allowed_ports }}"
+
+- name: Ensure UFW is enabled
+  community.general.ufw:
+    state: enabled
+
+- name: Ensure fail2ban is enabled and running
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started
+
+- name: Ensure GoAccess output directory exists
+  ansible.builtin.file:
+    path: /var/www/html/goaccess
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Schedule GoAccess live report (every 10 minutes)
+  ansible.builtin.cron:
+    name: "GoAccess live report"
+    minute: "*/10"
+    job: "goaccess /var/log/nginx/access.log --log-format=COMBINED --ignore-crawlers -o /var/www/html/goaccess/index.html"
+
+- name: Schedule GoAccess historical report (hourly to reduce CPU/I/O)
+  ansible.builtin.cron:
+    name: "GoAccess historical report"
+    minute: "5"
+    job: "zcat -f /var/log/nginx/access.log* | goaccess --log-format=COMBINED --ignore-crawlers -o /var/www/html/goaccess/historical.html"

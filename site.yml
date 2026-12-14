@@ -1,0 +1,16 @@
+---
+- name: Configure generativestorytelling.ai server
+  hosts: prod
+  become: true
+
+  roles:
+    - role: base
+      tags: [base]
+    - role: redis
+      tags: [redis]
+    - role: prosody
+      tags: [prosody]
+    - role: apps
+      tags: [apps]
+    - role: nginx
+      tags: [nginx]

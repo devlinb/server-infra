@@ -1,0 +1,51 @@
+# Example GitHub Actions deploy workflow for a Node.js app (or Hugo blog).
+# Uses the non-root `deploy` user and scoped `sudo systemctl restart <app>.service`.
+#
+# Required GitHub Repo Secrets:
+#   DEPLOY_HOST: www.generativestorytelling.ai
+#   DEPLOY_SSH_KEY: private key matching /home/deploy/.ssh/authorized_keys
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- For a Node.js app ---
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build --if-present
+
+      - name: Sync build to server and restart systemd service
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          APP_DIR: /var/www/escaperoom      # change per repo
+          SERVICE_NAME: escaperoom.service  # change per repo
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          rsync -az --delete \
+            --exclude='.git' --exclude='.env*' \
+            ./ "deploy@${HOST}:${APP_DIR}/"
+          ssh "deploy@${HOST}" "sudo systemctl restart ${SERVICE_NAME}"
+
+      # --- For the Hugo blog (replaces blog-webhook) ---
+      # Replace the Node steps above with:
+      #   - uses: peaceiris/actions-hugo@v3
+      #     with:
+      #       hugo-version: 'latest'
+      #       extended: true
+      #   - run: hugo --minify
+      # And rsync ./public/ to deploy@${HOST}:/var/www/blog/public/ (no systemctl restart needed).
