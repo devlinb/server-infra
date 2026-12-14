@@ -34,7 +34,7 @@ node_apps:
 
   - name: tinyllmtown
     working_dir: /var/www/tinyllmtown
-    exec_start: /usr/bin/node /var/www/tinyllmtown/src/index.js
+    exec_start: /usr/bin/node /var/www/tinyllmtown/dist/index.js
     port: 3006
     env_key: tinyllmtown
 
