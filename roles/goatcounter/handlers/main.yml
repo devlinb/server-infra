@@ -1,0 +1,12 @@
+---
+- name: Restart goatcounter
+  ansible.builtin.systemd:
+    name: goatcounter
+    state: restarted
+    daemon_reload: true
+
+- name: Restart goatcounter-import
+  ansible.builtin.systemd:
+    name: goatcounter-import
+    state: restarted
+    daemon_reload: true

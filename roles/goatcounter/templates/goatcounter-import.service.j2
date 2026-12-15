@@ -1,0 +1,26 @@
+# Managed by Ansible
+[Unit]
+Description=GoatCounter Nginx access log tailer
+After=network.target goatcounter.service nginx.service
+Wants=goatcounter.service
+
+[Service]
+Type=simple
+User=goatcounter
+Group=adm
+WorkingDirectory=/var/lib/goatcounter
+EnvironmentFile=/etc/apps/goatcounter.env
+ExecStart=/usr/local/bin/goatcounter import \
+  -site=https://generativestorytelling.ai/stats \
+  -format=combined \
+  -follow /var/log/nginx/access.log
+Restart=on-failure
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

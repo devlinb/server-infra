@@ -1,0 +1,26 @@
+# Managed by Ansible
+[Unit]
+Description=GoatCounter web analytics server
+After=network.target
+
+[Service]
+Type=simple
+User=goatcounter
+Group=goatcounter
+WorkingDirectory=/var/lib/goatcounter
+ExecStart=/usr/local/bin/goatcounter serve \
+  -listen 127.0.0.1:8081 \
+  -tls none \
+  -base-path /stats \
+  -ratelimit api-count:1000/1 \
+  -db sqlite+/var/lib/goatcounter/db.sqlite3
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

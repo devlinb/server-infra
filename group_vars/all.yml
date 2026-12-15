@@ -2,6 +2,7 @@
 deploy_user: deploy
 node_major_version: "24"
 redis_data_dir: /etc/redis/data
+goatcounter_version: "v2.7.0"
 
 # UFW firewall rules (replaces stale port 7890 rule)
 ufw_allowed_ports:

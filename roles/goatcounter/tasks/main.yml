@@ -1,0 +1,130 @@
+---
+- name: Create goatcounter system user (in adm group to read nginx logs)
+  ansible.builtin.user:
+    name: goatcounter
+    system: true
+    groups: adm
+    append: true
+    shell: /usr/sbin/nologin
+    home: /var/lib/goatcounter
+    create_home: true
+    state: present
+
+- name: Ensure /var/lib/goatcounter permissions
+  ansible.builtin.file:
+    path: /var/lib/goatcounter
+    state: directory
+    owner: goatcounter
+    group: goatcounter
+    mode: "0750"
+
+- name: Check installed GoatCounter version
+  ansible.builtin.command: /usr/local/bin/goatcounter version
+  register: gc_ver
+  changed_when: false
+  failed_when: false
+
+- name: Download and install GoatCounter binary
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -fsSL "https://github.com/arp242/goatcounter/releases/download/{{ goatcounter_version }}/goatcounter-{{ goatcounter_version }}-linux-amd64.gz" -o /tmp/goatcounter.gz
+    gunzip -f /tmp/goatcounter.gz
+    install -m 0755 /tmp/goatcounter /usr/local/bin/goatcounter
+    rm -f /tmp/goatcounter
+  args:
+    executable: /bin/bash
+  when: gc_ver.rc != 0 or (goatcounter_version not in gc_ver.stdout)
+  notify:
+    - Restart goatcounter
+    - Restart goatcounter-import
+
+- name: Check if GoatCounter SQLite database exists
+  ansible.builtin.stat:
+    path: /var/lib/goatcounter/db.sqlite3
+  register: gc_db
+
+- name: Initialize GoatCounter SQLite DB and site (first run only)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    PASS=$(openssl rand -base64 24)
+    sudo -u goatcounter /usr/local/bin/goatcounter db create site \
+      -createdb \
+      -db sqlite+/var/lib/goatcounter/db.sqlite3 \
+      -vhost generativestorytelling.ai \
+      -user.email admin@generativestorytelling.ai \
+      -user.password "$PASS"
+  args:
+    executable: /bin/bash
+  no_log: true
+  when: not gc_db.stat.exists
+
+- name: Ensure GoatCounter dashboard is publicly viewable
+  ansible.builtin.command:
+    cmd: >-
+      python3 -c "import sqlite3, json;
+      c = sqlite3.connect('/var/lib/goatcounter/db.sqlite3');
+      rows = c.execute('SELECT site_id, settings FROM sites').fetchall();
+      changed = False;
+      [ (s := json.loads(st), s.get('public') != 'public' and (s.__setitem__('public', 'public'), c.execute('UPDATE sites SET settings=? WHERE site_id=?', (json.dumps(s), sid)), changed := True)) for sid, st in rows ];
+      c.commit(); c.close();
+      print('CHANGED' if changed else 'OK')"
+  register: gc_public
+  changed_when: "'CHANGED' in gc_public.stdout"
+
+- name: Check if GoatCounter API token env file exists
+  ansible.builtin.stat:
+    path: /etc/apps/goatcounter.env
+  register: gc_env
+
+- name: Create GoatCounter API token for Nginx log importer
+  ansible.builtin.shell: |
+    set -euo pipefail
+    TOKEN=$(python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/goatcounter/db.sqlite3'); r=c.execute(\"SELECT token FROM api_tokens WHERE name='nginx-log-importer' LIMIT 1\").fetchone(); print(r[0] if r else '')")
+    if [ -z "$TOKEN" ]; then
+      sudo -u goatcounter /usr/local/bin/goatcounter db create apitoken \
+        -db sqlite+/var/lib/goatcounter/db.sqlite3 \
+        -name nginx-log-importer \
+        -user 1 \
+        -perm count
+      TOKEN=$(python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/goatcounter/db.sqlite3'); r=c.execute(\"SELECT token FROM api_tokens WHERE name='nginx-log-importer' LIMIT 1\").fetchone(); print(r[0])")
+    fi
+    mkdir -p /etc/apps
+    chmod 700 /etc/apps
+    printf 'GOATCOUNTER_API_KEY=%s\n' "$TOKEN" > /etc/apps/goatcounter.env
+    chmod 600 /etc/apps/goatcounter.env
+  args:
+    executable: /bin/bash
+  no_log: true
+  when: not gc_env.stat.exists
+
+- name: Install goatcounter systemd service
+  ansible.builtin.template:
+    src: goatcounter.service.j2
+    dest: /etc/systemd/system/goatcounter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart goatcounter
+
+- name: Install goatcounter-import systemd service
+  ansible.builtin.template:
+    src: goatcounter-import.service.j2
+    dest: /etc/systemd/system/goatcounter-import.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart goatcounter-import
+
+- name: Ensure goatcounter is enabled and running
+  ansible.builtin.systemd:
+    name: goatcounter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Ensure goatcounter-import is enabled and running
+  ansible.builtin.systemd:
+    name: goatcounter-import
+    enabled: true
+    state: started
+    daemon_reload: true
